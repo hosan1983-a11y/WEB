@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>單字學習卡 App - SRS 模式</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Inter:wght@400;600;700&display=swap');
+
+        body {
+            font-family: 'Inter', 'Noto Sans TC', sans-serif;
+            background-color: #1e293b; /* 鐵灰色 (Slate-800) */
+            color: #f1f5f9;
+            font-size: 16px;
+            overflow: hidden;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        /* 字卡尺寸放大 1.3 倍 (480*1.3=624, 400*1.3=520) */
+        .flip-card {
+            perspective: 1000px;
+            width: 100%;
+            max-width: 624px;
+            height: 520px;
+            margin: 0 auto;
+        }
+
+        .flip-card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            transform-style: preserve-3d;
+            cursor: pointer;
+        }
+
+        .flip-card.flipped .flip-card-inner {
+            transform: rotateY(180deg);
+        }
+
+        .flip-card-front, .flip-card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 1.25rem;
+            box-shadow: 0 20px 40px -10px rgba(0, 0, 0, 0.5);
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .flip-card-front {
+            background-color: #ffffff;
+            justify-content: center;
+            align-items: center;
+            border: 1px solid #e2e8f0;
+            color: #1e293b;
+        }
+
+        .flip-card-back {
+            background-color: #0f172a; /* 深色底 (Slate-900) */
+            transform: rotateY(180deg);
+            border: 2px solid #3b82f6;
+            color: #f1f5f9;
+        }
+
+        .detail-container {
+            flex: 1;
+            overflow-y: auto;
+            line-height: 1.35;
+            font-size: 20px; /* 背面字體大小 20px */
+        }
+
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 10px;
+        }
+
+        /* 頂部按鈕樣式 */
+        .header-srs-btn {
+            @apply flex items-center gap-1.5 px-2 py-1 rounded-md border border-transparent transition-all active:scale-90 disabled:opacity-30;
+        }
+
+        /* 底部四個正方形 SRS 按鈕 */
+        .srs-footer-btn {
+            @apply flex-1 flex flex-col items-center justify-center font-bold text-lg border transition-all disabled:opacity-20 disabled:pointer-events-none;
+            aspect-ratio: 1 / 1;
+            border-radius: 1rem;
+        }
+
+        .modal-enter { animation: fadeIn 0.15s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+
+        input[type="range"] {
+            @apply h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-blue-600;
+        }
+    </style>
+    
+    <!-- PWA Web App Manifest 內嵌設定 -->
+    <link rel="manifest" href="data:application/manifest+json,{%22name%22:%22SRS%20Flashcards%22,%22short_name%22:%22SRSCards%22,%22start_url%22:%22.%22,%22display%22:%22standalone%22,%22background_color%22:%22#1e293b%22,%22theme_color%22:%22#1e293b%22,%22orientation%22:%22portrait%22,%22icons%22:[{%22src%22:%22data:image/svg+xml;utf8,<svg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='%233b82f6'><rect%20width='18'%20height='18'%20x='3'%20y='3'%20rx='2'/><path%20d='M3%209h18'/><path%20d='M9%2021V9'/></svg>%22,%22sizes%22:%22192x192%22,%22type%22:%22image/svg+xml%22},{%22src%22:%22data:image/svg+xml;utf8,<svg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='%233b82f6'><rect%20width='18'%20height='18'%20x='3'%20y='3'%20rx='2'/><path%20d='M3%209h18'/><path%20d='M9%2021V9'/></svg>%22,%22sizes%22:%22512x512%22,%22type%22:%22image/svg+xml%22}]}">
+</head>
+<body class="min-h-screen p-4 flex flex-col items-center justify-between">
+
+    <!-- 頂部一體化標題列 -->
+    <div class="w-full max-w-2xl">
+        <div class="flex justify-between items-center bg-slate-900/50 backdrop-blur-md p-3 rounded-2xl border border-slate-700">
+            <h1 class="text-xl font-bold text-blue-400 flex items-center gap-2">
+                SRS Flashcards
+            </h1>
+            <div class="flex items-center gap-2">
+                <button onclick="toggleInfo(true)" class="p-2 text-slate-400 hover:text-blue-400 hover:bg-slate-800 rounded-lg transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+                </button>
+                <label class="flex items-center gap-1.5 cursor-pointer bg-blue-600 hover:bg-blue-700 text-white px-3 py-1.5 rounded-lg transition-all active:scale-95 text-sm font-bold shadow-sm">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+                    <span>匯入</span>
+                    <input type="file" id="csvInput" accept=".csv" class="hidden">
+                </label>
+            </div>
+        </div>
+
+        <!-- 狀態資訊列 -->
+        <div id="statsBar" class="hidden mt-3 flex items-center gap-3 bg-slate-900/30 p-2 rounded-xl border border-slate-700/50">
+            <div class="text-xs font-bold text-slate-400 whitespace-nowrap" id="progressText">0 / 0</div>
+            <div class="flex-1 h-1.5 bg-slate-700 rounded-full overflow-hidden">
+                <div id="progressBar" class="h-full bg-blue-500 transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <!-- 頂部僅保留純數據統計 -->
+            <div class="flex gap-1 shrink-0">
+                <div class="flex items-center gap-1 bg-red-950/20 px-1.5 py-0.5 rounded border border-red-900/30 text-red-400">
+                    <span class="text-[10px] font-bold">A</span><span id="count-again" class="text-xs font-bold">0</span>
+                </div>
+                <div class="flex items-center gap-1 bg-orange-950/20 px-1.5 py-0.5 rounded border border-orange-900/30 text-orange-400">
+                    <span class="text-[10px] font-bold">H</span><span id="count-hard" class="text-xs font-bold">0</span>
+                </div>
+                <div class="flex items-center gap-1 bg-green-950/20 px-1.5 py-0.5 rounded border border-green-900/30 text-green-400">
+                    <span class="text-[10px] font-bold">G</span><span id="count-good" class="text-xs font-bold">0</span>
+                </div>
+                <div class="flex items-center gap-1 bg-blue-950/20 px-1.5 py-0.5 rounded border border-blue-900/30 text-blue-400">
+                    <span class="text-[10px] font-bold">E</span><span id="count-easy" class="text-xs font-bold">0</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 主學習介面 -->
+    <div id="mainApp" class="w-full max-w-2xl flex-1 flex flex-col justify-center my-4 hidden">
+        <div id="cardArea" class="flip-card">
+            <div class="flip-card-inner" id="cardInner">
+                <!-- 正面 -->
+                <div class="flip-card-front" id="cardFrontContainer">
+                    <div class="flex items-center justify-center gap-4">
+                        <div id="wordDisplay" class="text-5xl md:text-7xl font-bold text-slate-800 tracking-tight text-center">Word</div>
+                        <!-- 正面專屬小喇叭圖示，方便單擊點選 -->
+                        <button onclick="event.stopPropagation(); speakCurrentWord()" class="p-2.5 bg-blue-50 hover:bg-blue-100 rounded-full transition-colors active:scale-90 select-none">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="text-blue-500"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+                        </button>
+                    </div>
+                </div>
+                <!-- 背面 -->
+                <div class="flip-card-back">
+                    <div id="detailDisplay" class="detail-container custom-scroll space-y-1.5 pr-2"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 底部四大正方形 SRS 按鈕區 -->
+    <div id="srsFooter" class="w-full max-w-2xl grid grid-cols-4 gap-3 mb-2 hidden">
+        <button id="fbtn-again" onclick="handleSRS('again')" class="srs-footer-btn bg-red-950/40 text-red-400 border-red-900/40 hover:bg-red-900/30" disabled>Again</button>
+        <button id="fbtn-hard" onclick="handleSRS('hard')" class="srs-footer-btn bg-orange-950/40 text-orange-400 border-orange-900/40 hover:bg-orange-900/30" disabled>Hard</button>
+        <button id="fbtn-good" onclick="handleSRS('good')" class="srs-footer-btn bg-green-950/40 text-green-400 border-green-900/40 hover:bg-green-900/30" disabled>Good</button>
+        <button id="fbtn-easy" onclick="handleSRS('easy')" class="srs-footer-btn bg-blue-950/40 text-blue-400 border-blue-900/40 hover:bg-blue-900/30" disabled>Easy</button>
+    </div>
+
+    <!-- 結算畫面 -->
+    <div id="finishView" class="w-full max-w-md hidden bg-white p-8 rounded-3xl shadow-xl text-center border border-slate-100 mx-auto my-auto text-slate-800">
+        <div class="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-4">
+            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+        <h2 class="text-2xl font-bold mb-1">完成練習！</h2>
+        <button onclick="clearAndRestart()" class="w-full mt-4 bg-blue-600 text-white py-3 rounded-xl font-bold shadow-md">重新開始</button>
+    </div>
+
+    <!-- 說明與語音設定 Modal -->
+    <div id="infoModal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-md z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl w-full max-w-sm p-6 shadow-2xl modal-enter text-slate-800 max-h-[90vh] overflow-y-auto custom-scroll">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="font-bold text-xl">設定與說明</h3>
+                <button onclick="toggleInfo(false)" class="text-slate-400 hover:text-slate-600">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            
+            <div class="space-y-5 text-sm">
+                <!-- 語音設定區 -->
+                <div class="bg-blue-50/50 p-4 rounded-xl border border-blue-100 space-y-4">
+                    <p class="font-bold text-blue-800 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+                        語音播放設定
+                    </p>
+                    <div class="space-y-1">
+                        <label class="text-[11px] font-bold text-slate-500 uppercase">語音選擇</label>
+                        <select id="voiceSelect" class="w-full p-2 bg-white border border-slate-200 rounded-lg text-xs outline-none focus:border-blue-500 transition-colors">
+                            <option value="">載入中...</option>
+                        </select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div class="space-y-1">
+                            <div class="flex justify-between">
+                                <label class="text-[11px] font-bold text-slate-500 uppercase">音調 (Pitch)</label>
+                                <span id="pitchVal" class="text-[11px] font-bold text-blue-600">1.0</span>
+                            </div>
+                            <input type="range" id="pitchRange" min="0" max="2" step="0.1" value="1" class="w-full">
+                        </div>
+                        <div class="space-y-1">
+                            <div class="flex justify-between">
+                                <label class="text-[11px] font-bold text-slate-500 uppercase">速率 (Rate)</label>
+                                <span id="rateVal" class="text-[11px] font-bold text-blue-600">1.0</span>
+                            </div>
+                            <input type="range" id="rateRange" min="0.5" max="2" step="0.1" value="1" class="w-full">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 操作說明 -->
+                <div class="bg-slate-50 p-4 rounded-xl">
+                    <p class="font-bold mb-2 underline underline-offset-4 decoration-blue-300">📱 操作手勢 & 鍵盤</p>
+                    <ul class="space-y-1.5 text-xs text-slate-600">
+                        <li><strong>雙擊 (Double Tap) / Space</strong>：翻轉卡片。</li>
+                        <li><strong>單擊正面 / Enter</strong>：朗讀正面單字。</li>
+                        <li><strong>單擊背面任一行</strong>：獨立朗讀該行英文 (自動過濾中文)。</li>
+                        <li><strong>底部四方鈕 / 1, 2, 3, 4</strong>：對單字進行 SRS 評分 (需先翻面)。</li>
+                    </ul>
+                </div>
+            </div>
+            <button onclick="toggleInfo(false)" class="w-full mt-6 bg-slate-800 text-white py-3 rounded-xl font-bold active:scale-95 transition-all">套用並關閉</button>
+        </div>
+    </div>
+
+    <!-- 初始未載入畫面 -->
+    <div id="emptyView" class="flex-1 flex flex-col items-center justify-center opacity-40 mt-10">
+        <svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
+        <p class="mt-4 font-bold text-lg text-slate-400">請匯入 CSV 開始學習</p>
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'srs_flashcards_progress';
+        const VOICE_STORAGE_KEY = 'srs_flashcards_voice_settings';
+
+        let originalCards = [];
+        let queue = [];
+        let stats = { again: 0, hard: 0, good: 0, easy: 0 };
+        let isFlipped = false;
+        
+        const synth = window.speechSynthesis;
+        let voices = [];
+        let voiceSettings = { voiceName: '', pitch: 1.0, rate: 1.0 };
+
+        // 觸控計時器（用於判定雙擊）
+        let lastTap = 0;
+
+        const csvInput = document.getElementById('csvInput');
+        const mainApp = document.getElementById('mainApp');
+        const emptyView = document.getElementById('emptyView');
+        const finishView = document.getElementById('finishView');
+        const statsBar = document.getElementById('statsBar');
+        const srsFooter = document.getElementById('srsFooter');
+        const wordDisplay = document.getElementById('wordDisplay');
+        const detailDisplay = document.getElementById('detailDisplay');
+        const progressBar = document.getElementById('progressBar');
+        const progressText = document.getElementById('progressText');
+        const cardArea = document.getElementById('cardArea');
+        const cardInner = document.getElementById('cardInner');
+        const infoModal = document.getElementById('infoModal');
+        const voiceSelect = document.getElementById('voiceSelect');
+        const pitchRange = document.getElementById('pitchRange');
+        const rateRange = document.getElementById('rateRange');
+        const pitchValDisplay = document.getElementById('pitchVal');
+        const rateValDisplay = document.getElementById('rateVal');
+
+        window.onload = () => {
+            loadProgress();
+            loadVoiceSettings();
+            initVoice();
+            initGestures();
+        };
+
+        // --- PWA Service Worker 內嵌註冊，支援完全離線運行 ---
+        if ('serviceWorker' in navigator) {
+            const swCode = `
+                const CACHE_NAME = 'srs-cards-v2';
+                self.addEventListener('install', e => {
+                    e.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll([location.href])));
+                });
+                self.addEventListener('fetch', e => {
+                    e.respondWith(caches.match(e.request).then(res => res || fetch(e.request)));
+                });
+            `;
+            const blob = new Blob([swCode], { type: 'application/javascript' });
+            navigator.serviceWorker.register(URL.createObjectURL(blob)).catch(err => console.log(err));
+        }
+
+        // --- 手勢與觸控事件最佳化 ---
+        function initGestures() {
+            cardArea.addEventListener('click', (e) => {
+                e.preventDefault();
+                const now = new Date().getTime();
+                const timesince = now - lastTap;
+                
+                if ((timesince < 300) && (timesince > 0)) {
+                    // 雙擊 (Double Tap) -> 翻面
+                    toggleFlip();
+                } else {
+                    // 單擊 (Single Tap) 
+                    // 如果點擊的是背面的子項目，由子項目的 onclick 處理，這裡僅處理正面的單擊朗讀
+                    if (!isFlipped) {
+                        speakCurrentWord();
+                    }
+                }
+                lastTap = now;
+            });
+        }
+
+        // --- 語音系統邏輯 ---
+        function initVoice() {
+            if (synth.onvoiceschanged !== undefined) {
+                synth.onvoiceschanged = populateVoiceList;
+            }
+            populateVoiceList();
+        }
+
+        function populateVoiceList() {
+            voices = synth.getVoices();
+            if (voices.length === 0) return;
+            const englishVoices = voices.filter(v => v.lang.startsWith('en'));
+            const otherVoices = voices.filter(v => !v.lang.startsWith('en'));
+            const sortedVoices = [...englishVoices, ...otherVoices];
+            voiceSelect.innerHTML = '';
+            sortedVoices.forEach((voice) => {
+                const option = document.createElement('option');
+                option.textContent = `${voice.name} (${voice.lang})`;
+                option.value = voice.name;
+                if (voice.name === voiceSettings.voiceName) option.selected = true;
+                voiceSelect.appendChild(option);
+            });
+            if (!voiceSettings.voiceName && englishVoices.length > 0) {
+                voiceSettings.voiceName = englishVoices[0].name;
+                voiceSelect.value = englishVoices[0].name;
+            }
+        }
+
+        function loadVoiceSettings() {
+            const saved = localStorage.getItem(VOICE_STORAGE_KEY);
+            if (saved) {
+                voiceSettings = JSON.parse(saved);
+                pitchRange.value = voiceSettings.pitch;
+                rateRange.value = voiceSettings.rate;
+                pitchValDisplay.textContent = parseFloat(voiceSettings.pitch).toFixed(1);
+                rateValDisplay.textContent = parseFloat(voiceSettings.rate).toFixed(1);
+            }
+        }
+
+        function saveVoiceSettings() {
+            localStorage.setItem(VOICE_STORAGE_KEY, JSON.stringify(voiceSettings));
+        }
+
+        pitchRange.oninput = (e) => {
+            voiceSettings.pitch = e.target.value;
+            pitchValDisplay.textContent = parseFloat(e.target.value).toFixed(1);
+            saveVoiceSettings();
+        };
+
+        rateRange.oninput = (e) => {
+            voiceSettings.rate = e.target.value;
+            rateValDisplay.textContent = parseFloat(e.target.value).toFixed(1);
+            saveVoiceSettings();
+        };
+
+        voiceSelect.onchange = (e) => {
+            voiceSettings.voiceName = e.target.value;
+            saveVoiceSettings();
+        };
+
+        // --- 學習與 SRS 系統邏輯 ---
+        function loadProgress() {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) {
+                try {
+                    const data = JSON.parse(saved);
+                    if (data.queue && data.queue.length > 0) {
+                        originalCards = data.originalCards || [];
+                        queue = data.queue;
+                        stats = data.stats || { again: 0, hard: 0, good: 0, easy: 0 };
+                        startApp();
+                    }
+                } catch (e) { console.error("無法恢復進度", e); }
+            }
+        }
+
+        function saveProgress() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify({ originalCards, queue, stats }));
+        }
+
+        function clearAndRestart() {
+            localStorage.removeItem(STORAGE_KEY);
+            restartApp();
+        }
+
+        csvInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (event) => processCSV(event.target.result);
+            reader.readAsText(file);
+        });
+
+        function toggleInfo(show) { infoModal.classList.toggle('hidden', !show); }
+
+        function processCSV(csvText) {
+            const list = [];
+            let currentField = '';
+            let currentRow = [];
+            let inQuotes = false;
+            for (let i = 0; i < csvText.length; i++) {
+                const char = csvText[i];
+                const nextChar = csvText[i+1];
+                if (char === '"') {
+                    if (inQuotes && nextChar === '"') { currentField += '"'; i++; } else { inQuotes = !inQuotes; }
+                } else if (char === ',' && !inQuotes) {
+                    currentRow.push(currentField); currentField = '';
+                } else if ((char === '\r' || char === '\n') && !inQuotes) {
+                    if (char === '\r' && nextChar === '\n') i++;
+                    currentRow.push(currentField);
+                    if (currentRow.length >= 2) pushRowToList(currentRow, list);
+                    currentRow = []; currentField = '';
+                } else { currentField += char; }
+            }
+            if (currentField || currentRow.length > 0) {
+                currentRow.push(currentField);
+                if (currentRow.length >= 2) pushRowToList(currentRow, list);
+            }
+            if (list.length > 0) { originalCards = [...list]; restartApp(); }
+        }
+
+        function pushRowToList(row, list) {
+            const word = row[0].replace(/^單字學習：/, '').trim();
+            const details = row[1].trim();
+            if (word && details) list.push({ word, details });
+        }
+
+        function restartApp() {
+            queue = [...originalCards];
+            stats = { again: 0, hard: 0, good: 0, easy: 0 };
+            startApp();
+        }
+
+        function startApp() {
+            updateStatsUI();
+            emptyView.classList.add('hidden');
+            finishView.classList.add('hidden');
+            mainApp.classList.remove('hidden');
+            statsBar.classList.remove('hidden');
+            srsFooter.classList.remove('hidden');
+            updateCard();
+            saveProgress();
+        }
+
+        function updateStatsUI() {
+            document.getElementById('count-again').textContent = stats.again;
+            document.getElementById('count-hard').textContent = stats.hard;
+            document.getElementById('count-good').textContent = stats.good;
+            document.getElementById('count-easy').textContent = stats.easy;
+            
+            // 控制底部大正方形按鈕的啟用狀態與色彩切換
+            const fbtns = ['again', 'hard', 'good', 'easy'];
+            fbtns.forEach(type => {
+                const btn = document.getElementById(`fbtn-${type}`);
+                if (isFlipped) {
+                    btn.removeAttribute('disabled');
+                } else {
+                    btn.setAttribute('disabled', 'true');
+                }
+            });
+        }
+
+        function handleSRS(type) {
+            if (!isFlipped || queue.length === 0) return;
+            stats[type]++;
+            updateStatsUI();
+            const current = queue.shift();
+            if (type === 'again') {
+                if (queue.length > 1) queue.splice(1, 0, current); else queue.push(current);
+            } else if (type === 'hard') {
+                queue.splice(Math.floor(queue.length / 2), 0, current);
+            } else if (type === 'good') {
+                queue.push(current);
+            }
+            if (queue.length === 0) showFinish(); else { updateCard(); saveProgress(); }
+        }
+
+        function showFinish() {
+            localStorage.removeItem(STORAGE_KEY);
+            mainApp.classList.add('hidden');
+            srsFooter.classList.add('hidden');
+            finishView.classList.remove('hidden');
+            synth.cancel();
+        }
+
+        function updateCard() {
+            const card = queue[0];
+            isFlipped = false;
+            cardArea.classList.remove('flipped');
+            wordDisplay.textContent = card.word;
+
+            const lines = card.details.split('\n');
+            detailDisplay.innerHTML = '';
+
+            lines.forEach(line => {
+                const text = line.trim();
+                if (!text) return;
+                const div = document.createElement('div');
+                
+                if (text.startsWith('【')) {
+                    // 標題分類樣式
+                    div.className = "text-sm font-bold text-blue-400 mt-2.5 first:mt-0 opacity-90 uppercase tracking-widest pointer-events-none";
+                    div.textContent = text;
+                } else if ((text.includes('(') && text.includes(')')) || (text.includes('(') && text.includes('）')) || (text.includes('（') && text.includes(')')) || (text.includes('（') && text.includes('）'))) {
+                    // 包含半形或全形括號的行塊：例句、搭配詞、三態變化
+                    const parts = text.split(/[（(]/);
+                    const eng = parts[0].trim();
+                    const idx = text.search(/[（(]/);
+                    const chi = text.substring(idx);
+
+                    div.className = "bg-slate-800/60 p-3 rounded-xl border border-slate-700/50 flex flex-col justify-center mt-1 shadow-inner active:bg-slate-700/50 transition-colors";
+                    div.innerHTML = `
+                        <div class="text-[20px] font-medium text-slate-100 leading-snug">${eng}</div>
+                        <div class="text-sm text-slate-400 mt-0.5">${chi}</div>
+                    `;
+                    // 手勢分項朗讀：點擊該行塊，只播放英文
+                    div.onclick = (e) => {
+                        e.stopPropagation(); // 阻止冒泡，避免觸發雙擊判定
+                        speak(eng);
+                    };
+                } else {
+                    // 純文字英文字串
+                    div.className = "text-[20px] leading-snug py-0.5 text-slate-200 active:text-blue-300 transition-colors";
+                    div.textContent = text;
+                    if (/[a-zA-Z]/.test(text)) {
+                        const englishPart = text.split(/[（(]/)[0].trim();
+                        div.onclick = (e) => {
+                            e.stopPropagation();
+                            speak(englishPart);
+                        };
+                    }
+                }
+                detailDisplay.appendChild(div);
+            });
+            
+            progressText.textContent = `${queue.length} / ${originalCards.length}`;
+            progressBar.style.width = `${((originalCards.length - queue.length) / originalCards.length) * 100}%`;
+            updateStatsUI();
+            
+            // 載入新字：正面自動朗讀
+            setTimeout(() => { if(!isFlipped) speakCurrentWord(); }, 300);
+        }
+
+        function toggleFlip() {
+            if (queue.length === 0) return;
+            isFlipped = !isFlipped;
+            cardArea.classList.toggle('flipped', isFlipped);
+            updateStatsUI();
+            // 翻到背面時完全保持安靜，不做任何自動朗讀
+        }
+
+        function speak(text) {
+            if (!text) return;
+            synth.cancel();
+            const utter = new SpeechSynthesisUtterance(text);
+            const selectedVoice = voices.find(v => v.name === voiceSettings.voiceName);
+            if (selectedVoice) utter.voice = selectedVoice; else utter.lang = 'en-US';
+            utter.pitch = voiceSettings.pitch;
+            utter.rate = voiceSettings.rate;
+            synth.speak(utter);
+        }
+
+        function speakCurrentWord() { if (queue[0]) speak(queue[0].word); }
+
+        // --- 電腦端實體鍵盤監聽 ---
+        document.addEventListener('keydown', (e) => {
+            if (queue.length === 0) return;
+            if (e.key === 'Enter') { 
+                e.preventDefault(); 
+                if (!isFlipped) speakCurrentWord(); 
+            }
+            else if (e.key === ' ') { e.preventDefault(); toggleFlip(); }
+            else if (isFlipped) {
+                if (e.key === '1') handleSRS('again');
+                else if (e.key === '2') handleSRS('hard');
+                else if (e.key === '3') handleSRS('good');
+                else if (e.key === '4') handleSRS('easy');
+            }
+        });
+    </script>
+</body>
+</html>
